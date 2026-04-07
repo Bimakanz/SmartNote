@@ -1,98 +1,218 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
-
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { View, Text, TouchableOpacity, Image, StyleSheet, Platform, ScrollView } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import React, { useState, useCallback } from 'react'
+import { router, useFocusEffect } from 'expo-router'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import CardHome from '@/components/CardHome'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
+import DrawerMenu from '@/components/DrawerMenu'
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [activeMenu, setActiveMenu] = useState('notes')
+  const [notes, setNotes] = useState<any[]>([])
+  const [favoriteNotes, setFavoriteNotes] = useState<any[]>([])
+  const [user, setUser] = useState<any>(null)
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+  useFocusEffect(
+    useCallback(() => {
+      const loadData = async () => {
+        try {
+          // Load Notes
+          const storedNotes = await AsyncStorage.getItem('@my_notes')
+          if (storedNotes) {
+            setNotes(JSON.parse(storedNotes))
+          }
+          // Load Favorite Notes
+          const storedFavs = await AsyncStorage.getItem('@favorite_notes')
+          if (storedFavs) {
+            setFavoriteNotes(JSON.parse(storedFavs))
+          }
+          // Load User
+          const storedUser = await AsyncStorage.getItem('@auth_user')
+          if (storedUser) {
+            setUser(JSON.parse(storedUser))
+          }
+        } catch (e) {
+          console.error('Failed to load data', e)
+        }
+      }
+      loadData()
+    }, [])
+  )
+
+  const toggleFavoriteNote = async (note: any) => {
+    try {
+      const isFav = favoriteNotes.some(f => f.id === note.id)
+      let newFavs: any[]
+
+      if (isFav) {
+        newFavs = favoriteNotes.filter(f => f.id !== note.id)
+      } else {
+        newFavs = [note, ...favoriteNotes]
+      }
+
+      setFavoriteNotes(newFavs)
+      await AsyncStorage.setItem('@favorite_notes', JSON.stringify(newFavs))
+    } catch (e) {
+      console.error('Failed to save favorite note', e)
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      {/* Drawer — di luar ScrollView karena Modal */}
+      <DrawerMenu
+        visible={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        activeItem={activeMenu}
+        onSelectItem={(id) => {
+          if (id === 'favorites') router.push('/favorite')
+          else if (id === 'explore') router.push('/explore')
+          else setActiveMenu(id)
+        }}
+      />
+
+      {/* Header — fixed, di luar ScrollView */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={[styles.iconBtn, { opacity: drawerOpen ? 0 : 1 }]}
+          activeOpacity={0.7}
+          onPress={() => setDrawerOpen(true)}
+        >
+          <Ionicons name="menu" size={22} color="#1C1C2E" />
+        </TouchableOpacity>
+
+        <Text style={styles.headerTitle}>SmartNote</Text>
+
+        {/* PROFILE ICON */}
+        <TouchableOpacity activeOpacity={0.8} onPress={() => router.push('/profile')}>
+          <View style={styles.avatarWrapper}>
+            {user?.profilePic ? (
+              <Image source={{ uri: user.profilePic }} style={styles.avatar} resizeMode="cover" />
+            ) : (
+              <View style={[styles.avatar, { backgroundColor: '#1968CB', alignItems: 'center', justifyContent: 'center' }]}>
+                <Text style={{ color: '#FFF', fontWeight: 'bold', fontSize: 18 }}>
+                  {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+                </Text>
+              </View>
+            )}
+          </View>
+        </TouchableOpacity>
+      </View>
+
+      {/* Scrollable content */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {notes.length > 0 ? (
+          notes.map((note) => {
+            const isFav = favoriteNotes.some(f => f.id === note.id)
+            return (
+              <CardHome
+                key={note.id}
+                title={note.title}
+                description={note.body}
+                category={note.tag}
+                date={note.date}
+                thumbnail={note.imageUri ? { uri: note.imageUri } : undefined}
+                isFavorited={isFav}
+                onFavorite={() => toggleFavoriteNote(note)}
+                onPress={() => router.push({ pathname: '/detailCatatan', params: { id: note.id } })}
+              />
+            )
+          })
+        ) : (
+          <View style={{ alignItems: 'center', marginTop: 100, gap: 12 }}>
+            <Ionicons name="document-text-outline" size={60} color="#D1D5DB" />
+            <Text style={{ fontSize: 16, color: '#9E9E9E', fontWeight: '500' }}>
+              Belum ada catatan. Tambahkan sekarang!
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* FAB — absolute, di luar ScrollView */}
+      <TouchableOpacity
+        style={styles.fab}
+        activeOpacity={0.85}
+        onPress={() => router.push('/catat')}
+      >
+        <LinearGradient
+          colors={['#5B9BF5', '#1968CB']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.fabGradient}
+        >
+          <Ionicons name="add" size={30} color="#FFFFFF" />
+        </LinearGradient>
+      </TouchableOpacity>
+    </SafeAreaView>
+  )
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#F7F8FA',
+  },
+  scrollContent: {
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 120 : 110,
+  },
+  fab: {
+    position: 'absolute',
+    right: 24,
+    bottom: Platform.OS === 'ios' ? 110 : 100,
+    shadowColor: '#1968CB',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 10,
+    borderRadius: 30,
+  },
+  fabGradient: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: '#F7F8FA',
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1C1C2E',
   },
-});
+  avatarWrapper: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: '#1968CB',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
+})
